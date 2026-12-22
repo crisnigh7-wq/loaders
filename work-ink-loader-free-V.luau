@@ -1,15 +1,4 @@
--- luau | file: loaders/work-ink-loader-free-V.luau | target: Real 3.4.4 / Lynx / Potassium | Fust Survival
--- v2 lobby-aware loader.
---   Lobby (ReplicatedStorage.Fust.Mode == "Lobby"):
---     prefetch the LuaProt bypass body, cache it, queue a small bootstrap with
---     queue_on_teleport and notify "Ready - join a server".
---   In-game (after teleport or direct join):
---     pre-arm the Actor canary, start the cached LuaProt bypass on a worker
---     thread, wait up to 6 s for getgenv().__fust_bypass, then load the hub
---     through the official LuaProt SDK even if the bypass main VM is stuck.
---   Loader events append to fust-loader.log in the executor workspace.
---   Bypass fetching is a direct LuaProt v3 request (executor request() carries
---   the HWID header); sdk/check is only a fallback, it never gates the bypass.
+
 
 local BYPASS_ID = "44584505490654696676"
 local HUB_ID = "10415885656031931119"
