@@ -1,7 +1,64 @@
+-- Stage 1: arm the anti-cheat bypass first (LuaProt Free For All script, no key).
+-- Runs before the key UI and before the hub so the bypass is live on every join.
+local BYPASS_ID = "4458450549065469676"
+local BYPASS_NODES = { "us-1", "eu-1" }
+
+local function loadBypass()
+	local function rejected(body)
+		return type(body) ~= "string" or #body < 8
+			or body:find("has not been found", 1, true)
+			or body:find("Missing parameters", 1, true)
+			or body:find("Report this error", 1, true)
+			or body:find("Invalid key", 1, true)
+			or body:find("Key expired", 1, true)
+			or body:find("Key not found", 1, true)
+			or body:find("Hwid not found", 1, true)
+			or body:find("HWID not found", 1, true)
+			or body:find("LuaProt: ", 1, true)
+	end
+
+	for _, node in ipairs(BYPASS_NODES) do
+		local ok, body = pcall(function()
+			return game:HttpGet(("https://%s.luaprot.net/api/v3/scripts/%s?k=x"):format(node, BYPASS_ID))
+		end)
+		if ok and not rejected(body) then
+			local fn = loadstring(body)
+			if fn then
+				local ran = pcall(fn)
+				if ran then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+local bypassArmed = loadBypass()
+
+local function notify(text)
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = "Fust Survival",
+			Text = text,
+			Duration = 6,
+		})
+	end)
+end
+
+-- Stage 2: hub (LuaProt keyed script)
 local keySystem = loadstring(game:HttpGet("https://sdk.luaprot.net/key-ui.lua"))()
 keySystem.scriptId = "10415885656031931119"
 keySystem.keyURL = "https://luaprot.net/ad/16260ef8" -- workink
-keySystem.scriptName = "Fust Survival free" -- free version
+keySystem.scriptName = "Fust Survival free -- free version"
+
+local function loadHub()
+	if not bypassArmed then
+		notify("Anti-cheat bypass unavailable - hub not loaded. Check connection and rejoin.")
+		return
+	end
+	keySystem.sdk:loadScript()
+end
 
 local FILE_NAME = "FustSurvivalFree_Workink_SavedKey_" .. keySystem.scriptId .. ".txt"
 
@@ -13,7 +70,7 @@ if isfile and readfile and isfile(FILE_NAME) then
 
 		local result = keySystem.sdk:checkKey(savedKey)
 		if result and result.status == "VALID" then
-			keySystem.sdk:loadScript()
+			loadHub()
 			return
 		end
 	end
@@ -24,7 +81,7 @@ keySystem.validCallback = function(enteredKey)
 	if writefile and enteredKey then
 		writefile(FILE_NAME, enteredKey)
 	end
-	keySystem.sdk:loadScript()
+	loadHub()
 end
 
 -- 3. Open the key UI only if no valid saved key was found
