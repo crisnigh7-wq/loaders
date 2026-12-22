@@ -4,6 +4,34 @@ local BYPASS_ID = "44584505490654696676"
 local BYPASS_NODES = { "us-1", "eu-1" }
 
 local httpRequest = http_request or (http and http.request) or request
+local httpService = game:GetService("HttpService")
+
+local function requestJson(url, payload)
+	if type(httpRequest) ~= "function" then
+		return nil
+	end
+	local body = httpService:JSONEncode(payload)
+	local ok, res = pcall(httpRequest, { Url = url, url = url, Method = "POST", method = "POST", Body = body, body = body })
+	if not ok then
+		return nil
+	end
+	local raw
+	if type(res) == "table" and type(res.Body) == "string" then
+		raw = res.Body
+	elseif type(res) == "string" then
+		raw = res
+	end
+	if not raw then
+		return nil
+	end
+	local okd, data = pcall(function()
+		return httpService:JSONDecode(raw)
+	end)
+	if okd then
+		return data
+	end
+	return raw
+end
 
 local function httpGet(url)
 	if type(httpRequest) == "function" then
@@ -25,36 +53,55 @@ local function httpGet(url)
 end
 
 local function loadBypass()
-	local function rejected(body)
-		return type(body) ~= "string" or #body < 8
-			or body:find("has not been found", 1, true)
-			or body:find("Script not found", 1, true)
-			or body:find("Missing parameters", 1, true)
-			or body:find("Report this error", 1, true)
-			or body:find("Invalid key", 1, true)
-			or body:find("Key expired", 1, true)
-			or body:find("Key not found", 1, true)
-			or body:find("Hwid not found", 1, true)
-			or body:find("HWID not found", 1, true)
-			or body:find("LuaProt: ", 1, true)
+	local lastReason = "no response"
+
+	-- open a LuaProt session for the FREE script (v3 refuses without one)
+	local sessionOpen = false
+	for _, node in ipairs(BYPASS_NODES) do
+		local chk = requestJson(("https://%s.luaprot.net/api/v1/sdk/check"):format(node), {
+			scriptId = BYPASS_ID,
+			key = "x",
+			placeId = game.PlaceId,
+		})
+		if type(chk) == "table" and chk.status == "VALID" then
+			sessionOpen = true
+			break
+		elseif type(chk) == "table" then
+			lastReason = tostring(chk.status or "?") .. (chk.message and (": " .. tostring(chk.message)) or "")
+		else
+			lastReason = "sdk/check failed"
+		end
+	end
+	if not sessionOpen then
+		return false, lastReason
 	end
 
 	for _, node in ipairs(BYPASS_NODES) do
 		local body = httpGet(("https://%s.luaprot.net/api/v3/scripts/%s?k=x"):format(node, BYPASS_ID))
-		if not rejected(body) then
-			local fn = loadstring(body)
-			if fn then
-				local ran = pcall(fn)
-				if ran then
-					return true
+		if type(body) == "string" and #body > 8 then
+			local reason = body:match("local reason = %[%[(.-)%]%]")
+			if reason then
+				lastReason = reason
+			else
+				local fn = loadstring(body)
+				if fn then
+					local ok = pcall(fn)
+					if ok then
+						return true
+					end
+					lastReason = "script error"
+				else
+					lastReason = "loadstring failed"
 				end
 			end
+		else
+			lastReason = "empty fetch"
 		end
 	end
-	return false
+	return false, lastReason
 end
 
-local bypassArmed = loadBypass()
+local bypassArmed, bypassReason = loadBypass()
 
 local function notify(text)
 	pcall(function()
@@ -74,9 +121,10 @@ keySystem.scriptName = "Fust Survival free -- free version"
 
 local function loadHub()
 	if not bypassArmed then
-		notify("Anti-cheat bypass unavailable - hub not loaded. Check connection and rejoin.")
+		notify("Anti-cheat bypass unavailable (" .. tostring(bypassReason) .. ") - hub not loaded.")
 		return
 	end
+	keySystem.sdk.scriptId = keySystem.scriptId
 	keySystem.sdk:loadScript()
 end
 
