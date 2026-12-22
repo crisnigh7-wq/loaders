@@ -1,12 +1,34 @@
--- Stage 1: arm the anti-cheat bypass first (LuaProt Free For All script, no key).
+-- Stage 1: arm the anti-cheat bypass first (LuaProt FREE script, no key).
 -- Runs before the key UI and before the hub so the bypass is live on every join.
-local BYPASS_ID = "4458450549065469676"
+local BYPASS_ID = "44584505490654696676"
 local BYPASS_NODES = { "us-1", "eu-1" }
+
+local httpRequest = http_request or (http and http.request) or request
+
+local function httpGet(url)
+	if type(httpRequest) == "function" then
+		local ok, res = pcall(httpRequest, { Url = url, url = url, Method = "GET", method = "GET" })
+		if ok and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0 then
+			return res.Body
+		end
+		if ok and type(res) == "string" and #res > 0 then
+			return res
+		end
+	end
+	local ok, body = pcall(function()
+		return game:HttpGet(url)
+	end)
+	if ok and type(body) == "string" and #body > 0 then
+		return body
+	end
+	return nil
+end
 
 local function loadBypass()
 	local function rejected(body)
 		return type(body) ~= "string" or #body < 8
 			or body:find("has not been found", 1, true)
+			or body:find("Script not found", 1, true)
 			or body:find("Missing parameters", 1, true)
 			or body:find("Report this error", 1, true)
 			or body:find("Invalid key", 1, true)
@@ -18,10 +40,8 @@ local function loadBypass()
 	end
 
 	for _, node in ipairs(BYPASS_NODES) do
-		local ok, body = pcall(function()
-			return game:HttpGet(("https://%s.luaprot.net/api/v3/scripts/%s?k=x"):format(node, BYPASS_ID))
-		end)
-		if ok and not rejected(body) then
+		local body = httpGet(("https://%s.luaprot.net/api/v3/scripts/%s?k=x"):format(node, BYPASS_ID))
+		if not rejected(body) then
 			local fn = loadstring(body)
 			if fn then
 				local ran = pcall(fn)
